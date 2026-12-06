@@ -102,6 +102,11 @@ jobs:
             $env:MRRC_MSYS2_ROOT = (Split-Path (Split-Path (Get-Command gfortran).Source))
             $env:MRRC_MSYS2_ROOT = Split-Path $env:MRRC_MSYS2_ROOT
           }
+          # build.ps1 addresses every MSYS2 tool by absolute path, but gcc's own helpers
+          # (cc1, as, ld) need the mingw runtime DLLs on PATH; on the runner that is not
+          # the case by default. APPEND (never prepend) so the venv python stays first.
+          $env:PATH = "$env:PATH;$env:MRRC_MSYS2_ROOT\mingw64\bin"
+          & "$env:MRRC_MSYS2_ROOT\mingw64\bin\gcc.exe" --version
           ./packaging/windows/build.ps1
 
       - name: Verify and name the installer
