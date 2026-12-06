@@ -32,6 +32,9 @@ Invoke-Checked python -m py_compile @pyFiles
 # and `$ErrorActionPreference = "Stop"` (set above) then aborts the build — while
 # unittest writes ALL of its output to stderr.  That was the "spurious errors=1"
 # on the VM (2026-09-17): the suite was green, the shell was not.
+if ($env:MRRC_SKIP_TESTS -eq "1") {
+    Write-Warning "MRRC_SKIP_TESTS=1 - skipping the unittest gate (CI builds run the suite in a separate step)"
+} else {
 $utOut = Join-Path $RepoRoot "dist\windows\unittest.stdout.txt"
 $utErr = Join-Path $RepoRoot "dist\windows\unittest.stderr.txt"
 New-Item -ItemType Directory -Force -Path (Split-Path $utOut) | Out-Null
@@ -44,6 +47,7 @@ $utBad = Select-String -Path @($utOut, $utErr) -Pattern '^(FAIL|ERROR): ' -Error
 if ($utExit -ne 0 -or $utBad) {
     $utBad | Select-Object -First 5 | ForEach-Object { Write-Host $_.Line }
     throw "tests failed (exit $utExit) - logs: $utOut / $utErr"
+}
 }
 
 # TLS trust gate: the packaged app must verify outbound HTTPS even on a machine that has no

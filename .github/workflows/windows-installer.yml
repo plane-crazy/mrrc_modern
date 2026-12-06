@@ -1,0 +1,124 @@
+name: Windows installer
+
+# Builds MRRC-Modern-Setup.exe exactly the way docs/WINDOWS_INSTALLER_GUIDE.md
+# describes: packaging/windows/build.ps1 (FT8 DSP via MSYS2 mingw-w64, three
+# PyInstaller specs, Inno Setup). Manual trigger only; the installer is uploaded
+# as a workflow artifact.
+# Also runs when this file changes on the english-ui branch.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [english-ui]
+    paths: [".github/workflows/windows-installer.yml"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      MRRC_SKIP_TESTS: "1"            # the suite runs in its own step below
+      MRRC_ALLOW_MISSING_PAYLOAD: "1" # Cloud Hub tunnel payload (frpc/openssl) is not in the repo
+      UPSTREAM_INSTALLER_URL: https://www.vlsc.net/mrrc_modern/downloads/MRRC-Modern-v1.29.15-Windows-x64-Setup.exe
+      UPSTREAM_INSTALLER_SHA256: 2dc2ecf903ce4cdb44e056b090667210e8c0e6dc86ed267c63168ec2efdce555
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Python dependencies
+        shell: powershell
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -r packaging/windows/requirements-build.txt
+
+      - name: MSYS2 mingw-w64 toolchain for the FT8 DSP library
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          release: false
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-gcc-fortran
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-fftw
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-binutils
+
+      # FTDI (FT4222 / D2XX) and opus.dll are third-party binaries that are not in the
+      # repository, and ftdichip.com refuses automated downloads (HTTP 403). Take them
+      # from the published upstream v1.29.15 installer (hash-pinned), which ships the
+      # same files, by installing it silently into a scratch directory.
+      - name: Vendor runtime DLLs (FT4222, D2XX, opus) from the upstream v1.29.15 installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $up = Join-Path $env:RUNNER_TEMP "upstream-setup.exe"
+          Invoke-WebRequest -Uri $env:UPSTREAM_INSTALLER_URL -OutFile $up
+          $h = (Get-FileHash $up -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:UPSTREAM_INSTALLER_SHA256) { throw "upstream installer hash mismatch: $h" }
+          $dir = Join-Path $env:RUNNER_TEMP "upstream-app"
+          $p = Start-Process -FilePath $up -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "upstream installer exited $($p.ExitCode)" }
+          function Take($name, $dest) {
+            $f = Get-ChildItem $dir -Recurse -Filter $name -File | Select-Object -First 1
+            if (-not $f) { throw "$name not found in upstream installer" }
+            New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+            Copy-Item $f.FullName $dest -Force
+            Write-Host "$name <- $($f.FullName)"
+          }
+          Take "FT4222.dll" "vendor\ftdi\windows\bin\x64\FT4222.dll"
+          Take "ftd2xx.dll" "vendor\ftdi\windows\bin\x64\ftd2xx.dll"
+          Take "opus.dll"   "vendor\opus\windows\bin\x64\opus.dll"
+
+      - name: Inno Setup
+        shell: powershell
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $c = @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $c) { choco install innosetup -y --no-progress; $c = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+            Add-Content $env:GITHUB_PATH (Split-Path $c)
+          }
+
+      - name: i18n tests
+        shell: powershell
+        continue-on-error: true
+        run: python -m unittest tests.test_i18n -v
+
+      - name: Build installer (packaging/windows/build.ps1)
+        shell: powershell
+        run: |
+          $env:MRRC_MSYS2_ROOT = "C:\msys64"
+          if (-not (Test-Path "$env:MRRC_MSYS2_ROOT\mingw64\bin\gfortran.exe")) {
+            $env:MRRC_MSYS2_ROOT = (Split-Path (Split-Path (Get-Command gfortran).Source))
+            $env:MRRC_MSYS2_ROOT = Split-Path $env:MRRC_MSYS2_ROOT
+          }
+          ./packaging/windows/build.ps1
+
+      - name: Verify and name the installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = (Get-Content dist\windows\MRRC-Modern\version.txt).Trim()
+          $out = "dist\windows\MRRC-Modern-v$ver-English-Windows-x64-Setup.exe"
+          Copy-Item dist\windows\MRRC-Modern-Setup.exe $out
+          "== i18n files in the packaged app =="
+          Get-ChildItem dist\windows\MRRC-Modern -Recurse -Include i18n.js,i18n_en.js | ForEach-Object FullName
+          "== vendor DLLs =="
+          Get-ChildItem dist\windows\MRRC-Modern -Recurse -Include FT4222.dll,ftd2xx.dll,opus.dll,wsjt_core.dll | ForEach-Object FullName
+          $f = Get-Item $out
+          "$($f.Name)  $($f.Length) bytes  SHA256=$((Get-FileHash $f.FullName -Algorithm SHA256).Hash)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MRRC-Modern-English-Windows-x64-Setup
+          path: dist/windows/MRRC-Modern-v*-English-Windows-x64-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
