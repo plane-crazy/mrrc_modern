@@ -18,6 +18,24 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(FFTW3F REQUIRED IMPORTED_TARGET fftw3f)
 find_library(FFTW3F_THREADS_LIBRARY NAMES fftw3f_threads REQUIRED)
 
+# MSYS2's pkgconf can report the compiler's own header directory (as
+# <root>/mingw64/bin/../include) for fftw3f.  CMake then passes it as -isystem, which
+# lands ahead of libstdc++'s directories and breaks "#include_next <stdlib.h>" in every
+# C++ translation unit.  That directory is searched anyway, so drop it.
+if(WIN32)
+    get_target_property(_fftw_inc PkgConfig::FFTW3F INTERFACE_INCLUDE_DIRECTORIES)
+    if(_fftw_inc)
+        set(_fftw_inc_kept "")
+        foreach(_d IN LISTS _fftw_inc)
+            get_filename_component(_d_abs "${_d}" ABSOLUTE)
+            if(NOT _d_abs MATCHES "/mingw(32|64)/include$")
+                list(APPEND _fftw_inc_kept "${_d}")
+            endif()
+        endforeach()
+        set_target_properties(PkgConfig::FFTW3F PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${_fftw_inc_kept}")
+    endif()
+endif()
+
 set(WSJTX_LIB "${CMAKE_CURRENT_SOURCE_DIR}/vendor")
 include(cmake/standard-ft8.cmake)
 include(cmake/improved-ft8.cmake)

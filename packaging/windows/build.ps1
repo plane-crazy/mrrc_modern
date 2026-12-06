@@ -135,7 +135,7 @@ $Gxx = (Join-Path $MingwBin "g++.exe").Replace("\", "/")
     "-DCMAKE_C_COMPILER=$Gcc" `
     "-DCMAKE_CXX_COMPILER=$Gxx"
 if ($LASTEXITCODE -ne 0) { throw "FT8 DSP cmake configure failed ($LASTEXITCODE)" }
-& $Cmake --build "ft8/dsp/build" -j 4
+& $Cmake --build "ft8/dsp/build" -j 4 -- -k 0
 if ($LASTEXITCODE -ne 0) { throw "FT8 DSP build failed ($LASTEXITCODE)" }
 
 $Ft8Dll = Join-Path $RepoRoot "ft8\dsp\build\wsjt_core.dll"
