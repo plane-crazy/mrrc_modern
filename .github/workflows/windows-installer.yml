@@ -102,15 +102,6 @@ jobs:
             $env:MRRC_MSYS2_ROOT = (Split-Path (Split-Path (Get-Command gfortran).Source))
             $env:MRRC_MSYS2_ROOT = Split-Path $env:MRRC_MSYS2_ROOT
           }
-          # build.ps1 addresses every MSYS2 tool by absolute path, but gcc's own helpers
-          # (cc1, as, ld) need the mingw runtime DLLs on PATH; on the runner that is not
-          # the case by default. APPEND (never prepend) so the venv python stays first.
-          $env:PATH = "$env:PATH;$env:MRRC_MSYS2_ROOT\mingw64\bin"
-          & "$env:MRRC_MSYS2_ROOT\mingw64\bin\gcc.exe" --version
-          # diagnostics: what does pkgconf emit for fftw3f (with the same system-dir hint build.ps1 sets)?
-          $env:PKG_CONFIG_SYSTEM_INCLUDE_PATH = "$($env:MRRC_MSYS2_ROOT.Replace('\','/'))/mingw64/bin/../include"
-          & "$env:MRRC_MSYS2_ROOT\mingw64\bin\pkg-config.exe" --cflags fftw3f
-          Remove-Item Env:PKG_CONFIG_SYSTEM_INCLUDE_PATH
           ./packaging/windows/build.ps1
 
       - name: Verify and name the installer

@@ -127,6 +127,13 @@ $Gxx = (Join-Path $MingwBin "g++.exe").Replace("\", "/")
 # argument like -DCMAKE_MAKE_PROGRAM=$Ninja only in some parse contexts, and on
 # this machine it did not: CMake received the literal string '$Ninja' and died
 # with "'$Ninja' --version failed with: no such file or directory" (2026-10-13).
+# gcc's own helpers (cc1plus, f951, as, ld) load their runtime DLLs (libgmp, libzstd,
+# zlib, ...) from PATH. If any other copy of those DLLs comes first on PATH (Git for
+# Windows, Strawberry Perl, ...) f951 segfaults on the first module it writes, so the
+# toolchain's bin directory goes FIRST - but only for the FT8 DSP build; the saved PATH
+# is restored right after so PyInstaller keeps the venv python (MSYS2 ships its own).
+$SavedPath = $env:PATH
+$env:PATH = "$MingwBin;$env:PATH"
 & $Cmake -S "ft8/dsp" -B "ft8/dsp/build" -G Ninja `
     "-DCMAKE_BUILD_TYPE=Release" `
     "-DCMAKE_MAKE_PROGRAM=$Ninja" `
@@ -135,8 +142,9 @@ $Gxx = (Join-Path $MingwBin "g++.exe").Replace("\", "/")
     "-DCMAKE_C_COMPILER=$Gcc" `
     "-DCMAKE_CXX_COMPILER=$Gxx"
 if ($LASTEXITCODE -ne 0) { throw "FT8 DSP cmake configure failed ($LASTEXITCODE)" }
-& $Cmake --build "ft8/dsp/build" -j 4 -- -k 0
+& $Cmake --build "ft8/dsp/build" -j 4
 if ($LASTEXITCODE -ne 0) { throw "FT8 DSP build failed ($LASTEXITCODE)" }
+$env:PATH = $SavedPath
 
 $Ft8Dll = Join-Path $RepoRoot "ft8\dsp\build\wsjt_core.dll"
 if (!(Test-Path $Ft8Dll)) {
