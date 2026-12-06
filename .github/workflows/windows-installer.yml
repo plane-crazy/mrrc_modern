@@ -107,9 +107,10 @@ jobs:
           # the case by default. APPEND (never prepend) so the venv python stays first.
           $env:PATH = "$env:PATH;$env:MRRC_MSYS2_ROOT\mingw64\bin"
           & "$env:MRRC_MSYS2_ROOT\mingw64\bin\gcc.exe" --version
-          # diagnostics: where does the compiler look, and what does pkgconf emit?
+          # diagnostics: what does pkgconf emit for fftw3f (with the same system-dir hint build.ps1 sets)?
+          $env:PKG_CONFIG_SYSTEM_INCLUDE_PATH = "$($env:MRRC_MSYS2_ROOT.Replace('\','/'))/mingw64/bin/../include"
           & "$env:MRRC_MSYS2_ROOT\mingw64\bin\pkg-config.exe" --cflags fftw3f
-          "" | & "$env:MRRC_MSYS2_ROOT\mingw64\bin\g++.exe" -E -x c++ -v - 2>&1 | Select-String "^ " | Out-Host
+          Remove-Item Env:PKG_CONFIG_SYSTEM_INCLUDE_PATH
           ./packaging/windows/build.ps1
 
       - name: Verify and name the installer

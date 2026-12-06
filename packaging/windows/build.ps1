@@ -107,7 +107,9 @@ $env:PKG_CONFIG_PATH = Join-Path $Msys2 "mingw64\lib\pkgconfig"
 # --cflags; CMake then passes it as -isystem, which puts it ahead of libstdc++'s
 # directories and breaks #include_next <stdlib.h>. Tell pkgconf it is a system dir.
 $SysInc = (Join-Path $Msys2 "mingw64\include")
-$env:PKG_CONFIG_SYSTEM_INCLUDE_PATH = ($SysInc.Replace("\", "/") + ";" + $SysInc)
+# pkgconf (relocated, no explicit prefix) emits the directory as <root>/mingw64/bin/../include,
+# so that spelling has to be listed as well.
+$env:PKG_CONFIG_SYSTEM_INCLUDE_PATH = (($SysInc.Replace("\", "/")), ($SysInc), ((Join-Path $Msys2 "mingw64\bin").Replace("\", "/") + "/../include")) -join ";"
 # Every tool is addressed by absolute path and nothing is added to PATH: the
 # caller has the project venv first on PATH, and MSYS2 ships its own python.exe
 # and make/ninja shims - prepending mingw64\bin would silently hand PyInstaller
