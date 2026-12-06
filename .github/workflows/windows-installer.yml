@@ -17,6 +17,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     env:
+      PYTHONUTF8: "1"                 # build tools print non-ASCII; the runner default is cp1252
+      PYTHONIOENCODING: utf-8
       MRRC_SKIP_TESTS: "1"            # the suite runs in its own step below
       MRRC_ALLOW_MISSING_PAYLOAD: "1" # Cloud Hub tunnel payload (frpc/openssl) is not in the repo
       UPSTREAM_INSTALLER_URL: https://www.vlsc.net/mrrc_modern/downloads/MRRC-Modern-v1.29.15-Windows-x64-Setup.exe
