@@ -103,6 +103,11 @@ foreach ($tool in @("gfortran.exe", "gcc.exe", "g++.exe", "cmake.exe", "ninja.ex
     }
 }
 $env:PKG_CONFIG_PATH = Join-Path $Msys2 "mingw64\lib\pkgconfig"
+# Newer pkgconf releases no longer drop the compiler's own include directory from
+# --cflags; CMake then passes it as -isystem, which puts it ahead of libstdc++'s
+# directories and breaks #include_next <stdlib.h>. Tell pkgconf it is a system dir.
+$SysInc = (Join-Path $Msys2 "mingw64\include")
+$env:PKG_CONFIG_SYSTEM_INCLUDE_PATH = ($SysInc.Replace("\", "/") + ";" + $SysInc)
 # Every tool is addressed by absolute path and nothing is added to PATH: the
 # caller has the project venv first on PATH, and MSYS2 ships its own python.exe
 # and make/ninja shims - prepending mingw64\bin would silently hand PyInstaller
